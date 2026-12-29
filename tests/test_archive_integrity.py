@@ -1,7 +1,9 @@
 """Offline archive regressions: fake HTTP, real temporary archive/state files."""
 
 import json
+import os
 from pathlib import Path
+import runpy
 import tempfile
 import unittest
 from unittest.mock import Mock, patch
@@ -29,9 +31,16 @@ class ArchiveIntegrityTests(unittest.TestCase):
             archive.archive("user", "dummy-token", self.root, 50, max_pages, since_last)
         return fetch
 
-    def test_default_graph_api_version_is_supported(self):
-        self.assertEqual(archive.DEFAULT_API_VERSION, "v24.0")
-        self.assertEqual(archive.GRAPH_API_BASE, "https://graph.facebook.com/v24.0")
+    def test_graph_api_version_uses_default_or_explicit_override(self):
+        cases = (({}, "v24.0"), ({"IG_API_VERSION": "v99.0"}, "v99.0"))
+        for environment, version in cases:
+            with self.subTest(version=version):
+                with patch.dict(os.environ, environment, clear=True):
+                    configured = runpy.run_path(archive.__file__)
+                self.assertEqual(configured["DEFAULT_API_VERSION"], version)
+                self.assertEqual(
+                    configured["GRAPH_API_BASE"], f"https://graph.facebook.com/{version}"
+                )
 
     def test_failed_parent_download_preserves_state_and_can_retry(self):
         page = {"data": [media()]}
